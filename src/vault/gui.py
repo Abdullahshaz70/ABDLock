@@ -13,7 +13,7 @@ from tkinter import filedialog
 
 import customtkinter as ctk
 
-from vault.core import VaultError, change_password, lock, unlock
+from vault.core import VaultError, add, change_password, lock, unlock
 
 BG, PANEL, CARD, EDGE = "#07090D", "#0B0F15", "#121922", "#1F2A3A"
 ACCENT, ACCENT_HI, VIOLET = "#22D3AA", "#5EEAD4", "#8B5CF6"
@@ -362,6 +362,37 @@ class UnlockPage(Page):
             self.open_btn.pack(anchor="w", padx=36, pady=(0, 20))
 
 
+class AddPage(Page):
+    def __init__(self, app):
+        super().__init__(app, "Add", "Put more into an existing vault. Only the new data is encrypted.")
+        self.target = self.add(PathPicker(self, "Choose a vault", [
+            ("Vault file", lambda: filedialog.askopenfilename(filetypes=[("ABDLock vault", "*.abd")]))]))
+        self.source = self.add(PathPicker(self, "Choose what to add", [
+            ("Folder", filedialog.askdirectory), ("File", filedialog.askopenfilename)]))
+        self.mode = ctk.StringVar(value="Password")
+        self.add(ctk.CTkSegmentedButton(self, values=["Password", "Recovery words"], variable=self.mode, height=34,
+                                        selected_color=EDGE, selected_hover_color=EDGE, unselected_color=PANEL,
+                                        fg_color=PANEL, font=font(13)), pady=(0, 12))
+        self.secret = self.add(Field(self, "Password or recovery words", secret=True))
+        self.action("Add to vault  →", self.go)
+        self.status_row()
+
+    def go(self):
+        vault, src, s = self.target.path, self.source.path, self.secret.get()
+        if not vault or not src:
+            return self.fail("Choose a vault and something to add.")
+        if not s:
+            return self.fail("Enter your password or recovery words.")
+        kw = {"password": s} if self.mode.get() == "Password" else {"code": s}
+        self.say("Encrypting the new data…")
+        self.app.run(self, lambda p: add(src, vault, on_progress=p, **kw), lambda _: self._done(vault))
+
+    def _done(self, vault):
+        self.secret.clear()
+        self.say(f"Added to {vault}\nThe original is untouched: delete it once you've checked the vault unlocks.", ACCENT)
+        self.app.toast("Added to vault.")
+
+
 class PasswordPage(Page):
     def __init__(self, app):
         super().__init__(app, "Password", "Change it, or set a new one with your recovery words. Instant: data is not re-encrypted.")
@@ -470,7 +501,7 @@ class App(ctk.CTk):
         ctk.CTkLabel(brand, text=" ABDLock", font=font(21, "bold"), text_color=TEXT).pack(side="left")
         ctk.CTkLabel(side, text="zero-knowledge vaults", font=font(11), text_color=MUTED).pack(anchor="w", padx=24, pady=(0, 28))
         self.tabs = {}
-        for name, icon in (("Lock", "⬢"), ("Unlock", "⬡"), ("Password", "✦")):
+        for name, icon in (("Lock", "⬢"), ("Add", "✚"), ("Unlock", "⬡"), ("Password", "✦")):
             self.tabs[name] = ctk.CTkButton(side, text=f"   {icon}   {name}", anchor="w", height=44, corner_radius=10,
                                             fg_color="transparent", hover_color=CARD, text_color=MUTED,
                                             font=font(14), command=lambda n=name: self.nav(n))
@@ -513,7 +544,7 @@ class App(ctk.CTk):
         for n, b in self.tabs.items():
             b.configure(fg_color=CARD if n == name else "transparent", text_color=TEXT if n == name else MUTED)
         self._move_indicator(self.tabs[name])
-        self._swap({"Lock": LockPage, "Unlock": UnlockPage, "Password": PasswordPage}[name](self))
+        self._swap({"Lock": LockPage, "Add": AddPage, "Unlock": UnlockPage, "Password": PasswordPage}[name](self))
 
     def show_recovery(self, code):
         for b in self.tabs.values():

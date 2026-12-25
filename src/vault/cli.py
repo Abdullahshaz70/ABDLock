@@ -3,7 +3,7 @@ import getpass
 import sys
 from pathlib import Path
 
-from vault.core import VaultError, change_password, lock, unlock
+from vault.core import VaultError, add, change_password, lock, unlock
 
 
 def _new_password() -> str:
@@ -27,12 +27,15 @@ def main() -> None:
     a = sub.add_parser("lock", help="encrypt a file or folder")
     a.add_argument("source", type=Path)
     a.add_argument("-o", "--out", type=Path, help="vault path (default: <source>.abd)")
-    for name, help_ in [("unlock", "decrypt a vault"), ("passwd", "change a vault's password")]:
+    for name, help_ in [("unlock", "decrypt a vault"), ("passwd", "change a vault's password"),
+                        ("add", "add a file or folder to a vault")]:
         b = sub.add_parser(name, help=help_)
         b.add_argument("vault", type=Path)
         b.add_argument("--recovery", action="store_true", help="use the recovery code instead of the password")
         if name == "unlock":
             b.add_argument("-o", "--out", type=Path, help="output folder (default: next to the vault)")
+        if name == "add":
+            b.add_argument("source", type=Path)
     args = p.parse_args()
 
     try:
@@ -49,6 +52,9 @@ def main() -> None:
             out = args.out or args.vault.parent
             unlock(args.vault, out, **_secret(args))
             print(f"Unlocked into {out}")
+        elif args.cmd == "add":
+            add(args.source, args.vault, **_secret(args))
+            print(f"Added {args.source} -> {args.vault}")
         else:
             secret = _secret(args)
             change_password(args.vault, _new_password(), **secret)

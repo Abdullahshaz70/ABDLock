@@ -11,7 +11,7 @@ not someone reading this source code, not even this tool.
 - **One file per vault.** A whole folder (file names and layout included) becomes a single `.abd` file.
 - **Strong crypto.** AES-256-GCM authenticated encryption plus an Argon2id key derivation that uses 64 MiB of memory per guess.
 - **Recovery words.** You get 8 words (about 103 bits), shown once. They're the only way back if you forget the password.
-- **Instant password change.** Only the key is re-wrapped. Your data is never re-encrypted.
+- **Add more later.** Put new files or folders into an existing vault; only the new data is encrypted.\n- **Instant password change.** Only the key is re-wrapped. Your data is never re-encrypted.
 - **Tamper-proof.** Any changed or cut-off byte makes unlock fail; you never get corrupted data back.
 - **Never overwrites.** It won't write over an existing vault or over your original folder.
 - **Portable.** A single `ABDLock.exe` that needs no Python and no install. Running from a USB, it finds that stick's vaults for you.
@@ -38,12 +38,12 @@ uv sync
 uv run abdlock
 ```
 Use **Lock** to pick a folder or file and set a password. Write down nothing: memorize the 8 recovery words, then pass the short quiz.
-Use **Unlock** to open a vault with your password or recovery words. Use **Password** to change a vault's password.
+Use **Add** to put more into an existing vault.\nUse **Unlock** to open a vault with your password or recovery words. Use **Password** to change a vault's password.
 
 ### Command line
 ```
 uv run vault lock   "D:\MySecrets"              # -> MySecrets.abd + 8 recovery words (shown once)
-uv run vault unlock MySecrets.abd               # unlock with the password
+uv run vault add MySecrets.abd "D:\\NewStuff"   # add a file or folder (--recovery works too)\nuv run vault unlock MySecrets.abd               # unlock with the password
 uv run vault unlock MySecrets.abd --recovery    # forgot the password: use the recovery words
 uv run vault passwd MySecrets.abd --recovery    # set a new password with the recovery words
 ```
@@ -64,12 +64,12 @@ To only build the `.exe`, run `.\build_usb.ps1`.
 1. A random 256-bit **master key** encrypts a tar stream of your files with AES-256-GCM, in 1 MB authenticated chunks.
    Every chunk's nonce encodes its position and whether it's the last one, so reordering, dropping or truncating chunks is detected.
 2. The master key is stored **twice** in the header. One copy is wrapped by a key derived (Argon2id) from your password, the other by a key derived from your recovery words. Each copy has its own random salt.
-3. Nothing secret lives in the tool or in plaintext in the file. Changing the password re-wraps one copy of the master key, so it's instant.
-4. Unlock extracts with Python's `data` tar filter, which blocks `../` and absolute paths in a hostile vault.
+3. `add` appends a new encrypted segment with its own nonce prefix and marks it valid only after it is on disk, so an interrupted add leaves the earlier contents readable. Vaults that have been added to need this version or newer.\n4. Nothing secret lives in the tool or in plaintext in the file. Changing the password re-wraps one copy of the master key, so it's instant.
+5. Unlock extracts with Python's `data` tar filter, which blocks `../` and absolute paths in a hostile vault.
 
 ## Limits (read these)
 
-- **Lose both the password and the recovery words, and the data is gone forever.** That's the point.
+- **You can add, not remove or replace.** Names already in the vault are rejected.\n- **Rollback isn't detected.** Someone who can edit the file could strip later additions, leaving an older, valid vault.\n- **Lose both the password and the recovery words, and the data is gone forever.** That's the point.
 - Locking leaves your original untouched. Delete it yourself once you've checked the vault unlocks.
 - Unlocked files sit on disk in plaintext until you delete them. On SSDs and USB flash, deleted files can be forensically recoverable.
 - A keylogger or malware on the PC you unlock on can capture your password. No file tool can prevent that.
@@ -83,7 +83,7 @@ uv run python tests/test_core.py    # engine tests: round trips, wrong keys, tam
 
 | Path | What |
 |---|---|
-| `src/vault/core.py` | Vault format and crypto: `lock`, `unlock`, `change_password` |
+| `src/vault/core.py` | Vault format and crypto: `lock`, `add`, `unlock`, `change_password` |
 | `src/vault/cli.py` | `vault` command line |
 | `src/vault/gui.py` | `abdlock` desktop app (customtkinter, animations on Tk's `after` loop) |
 | `src/vault/wordlist.py` | Recovery-word list |
